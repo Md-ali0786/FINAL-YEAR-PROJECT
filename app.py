@@ -344,7 +344,7 @@ def generate_questions(mode, jd, tech_stack, resume_text):
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
-                    temperature=0.95, # ⚡ NEW: Increased from 0.7 to 0.95 for maximum question variety
+                    temperature=0.95, 
                 ),
             )
             
@@ -419,10 +419,11 @@ def generate_feedback(qa_list):
     if GEMINI_AVAILABLE:
         try:
             client = genai.Client(api_key="AIzaSyAKmt2FSAzKonMGdHHdHcl0RIEIvAnuWZI")
-            prompt = "You are an expert interviewer evaluating a candidate's spoken response AND their camera behavior telemetry. Review the following data and provide highly detailed feedback.\n\n"
+            prompt = "You are an expert, strict technical interviewer evaluating a candidate's spoken response AND their camera behavior telemetry. Review the following data and provide highly detailed, unyielding feedback.\n\n"
             prompt += "CRITICAL INSTRUCTION 1: If the candidate's answer is '[No Answer Provided - Skipped]', explicitly state that they failed by skipping the question and provide a perfect example answer they should have used.\n"
             prompt += "CRITICAL INSTRUCTION 2: You MUST address their camera data. If 'present_in_frame' is False, sharply reprimand them for stepping away from the camera during the interview. If 'eye_contact' or 'body_language' is low, give them tips on posture and looking at the lens.\n"
-            prompt += "CRITICAL INSTRUCTION 3: ABSOLUTE LANGUAGE RULE. ALL FEEDBACK MUST BE WRITTEN STRICTLY IN ENGLISH ONLY. NO MATTER WHAT LANGUAGE THE CANDIDATE SPOKE IN, YOUR WRITTEN FEEDBACK MUST BE IN ENGLISH ONLY. DO NOT USE ANY HINDI, SPANISH, ETC. NO EXCEPTIONS ALLOWED.\n\n"
+            prompt += "CRITICAL INSTRUCTION 3: ABSOLUTE LANGUAGE RULE. ALL FEEDBACK MUST BE WRITTEN STRICTLY IN ENGLISH ONLY. NO MATTER WHAT LANGUAGE THE CANDIDATE SPOKE IN, YOUR WRITTEN FEEDBACK MUST BE IN ENGLISH ONLY. DO NOT USE ANY HINDI, SPANISH, ETC. NO EXCEPTIONS ALLOWED.\n"
+            prompt += "CRITICAL INSTRUCTION 4: If the candidate's answer is factually incorrect, completely misses the point, or is too short/vague, YOU MUST explicitly state 'INCORRECT', 'TOO SHORT', or 'INCOMPLETE'. Explain exactly why their answer is wrong before providing the ideal answer.\n\n"
             
             for i, qa in enumerate(qa_list):
                 cam = qa.get('camera_data', {})
@@ -432,13 +433,13 @@ def generate_feedback(qa_list):
 
             prompt += """
             Return EXACTLY a JSON array of objects. Do not include markdown blocks like 
-            
             ```json.
             Each object must have these exact keys:
             - "question": The original question.
             - "answer": The candidate's answer.
-            - "feedback": Your detailed, genuine feedback in English ONLY (3-5 sentences). Must include a critique of their spoken text AND their camera behavior.
-            - "score_out_of_10": An integer between 0 and 10 representing overall quality (combine text + camera performance). (0 if skipped or not present).
+            - "feedback": Your detailed, strict feedback in English ONLY (3-5 sentences). Critique both their spoken text and camera behavior. Point out explicit errors or lack of depth.
+            - "ideal_answer": Write a perfect, highly professional 3-4 sentence example response they should have given (use the STAR method if applicable).
+            - "score_out_of_10": An integer between 0 and 10 representing overall quality (combine text + camera performance). (0 if skipped or totally wrong).
             """
 
             response = client.models.generate_content(
@@ -456,18 +457,26 @@ def generate_feedback(qa_list):
         cam = qa.get('camera_data', {})
         if not cam.get('present_in_frame', True):
             feedback_text = "⚠️ CRITICAL: The camera feed indicates you were out of frame during this question. This is an automatic failure for this response. "
+            ideal_answer = "A perfect response would clearly address the question while maintaining steady eye contact and professional posture in front of the camera."
             score = 0
         elif qa['answer'] == "[No Answer Provided - Skipped]":
-            feedback_text = "You skipped this question. A strong response would outline a specific scenario using the STAR method. "
+            feedback_text = "INCOMPLETE/FAILED. You skipped this question completely. In a real interview, skipping a question without attempting to break it down shows a lack of problem-solving resilience. Always attempt to provide a partial answer or explain your thought process."
+            ideal_answer = "A perfect response would use the STAR method (Situation, Task, Action, Result) to outline a specific scenario from your past experience that directly addresses the core of the question asked."
             score = 0
+        elif len(qa['answer']) < 20:
+            feedback_text = "TOO SHORT/WEAK. Your answer lacks any meaningful depth. You must explain the 'how' and 'why', not just give a one-word answer. Your eye contact was tracked at {cam.get('eye_contact_score', 80)}%."
+            ideal_answer = "You should elaborate by starting with a direct response, then pulling an example from your past experience to back up your claim."
+            score = random.randint(2,4)
         else:
-            feedback_text = f"Good attempt. Your eye contact was tracked at {cam.get('eye_contact_score', 80)}%. Try to elaborate more using specific metrics next time. "
-            score = random.randint(6,9)
+            feedback_text = f"Acceptable attempt, but could be stronger. Ensure you are directly addressing the prompt. Your eye contact was tracked at {cam.get('eye_contact_score', 80)}%. Try to elaborate more using specific metrics next time. "
+            ideal_answer = "To improve this, start by directly answering the prompt, follow up with a concrete example from your resume, and conclude with the positive business impact of your actions."
+            score = random.randint(5,9)
             
         fb.append({
             "question": qa['question'], 
             "answer": qa['answer'], 
             "feedback": feedback_text, 
+            "ideal_answer": ideal_answer,
             "score_out_of_10": score
         })
     return fb
@@ -1432,7 +1441,7 @@ def main():
     
     inject_water_click_engine()
     inject_3d_neural_cards_engine()
-    inject_global_3d_background() # Newly added Canvas Cloud & Node engine
+    inject_global_3d_background() 
     init_state()
 
     is_dashboard_area = st.session_state.page in ["dashboard", "interview_active", "report", "admin_dashboard"]
@@ -2009,7 +2018,7 @@ def main():
                     with c2:
                         tech_options = ["Python", "JavaScript", "Java", "C++", "React", "Node.js", "SQL", "MongoDB", "AWS", "Machine Learning"]
                         tech_stack = st.multiselect("Target Tech Stack (Optional)", tech_options, default=[])
-                        uploaded_file = st.file_uploader("Upload Resume Reference (MANDATORY)", type=['pdf', 'docx', 'png'])
+                        uploaded_file = st.file_uploader("Upload Resume", type=['pdf', 'docx', 'png'])
                     
                     st.write("")
                     st.markdown("<hr style='border-color: rgba(37,99,235,0.1);'>", unsafe_allow_html=True)
@@ -2153,29 +2162,79 @@ def main():
                 st.button("⬅ Back", type="secondary", key="back_docs_cand", on_click=change_dash_view, args=("overview",))
                 st.markdown("</div>", unsafe_allow_html=True)
 
+            # -------- 📊 UPGRADED PAST REPORTS VIEW --------
             elif st.session_state.dash_view == "reports":
                 st.markdown("<div class='fade-in'>", unsafe_allow_html=True)
                 with st.container(border=True):
                     st.markdown("<h3 style='color:#8b5cf6;'>📊 Past Reports</h3>", unsafe_allow_html=True)
                     my_reports = user_data.get("reports", [])
                     if not my_reports:
-                        st.info("No reports available. Complete an interview first.")
+                        st.info("No reports available. Complete an interview first to see detailed breakdowns here.")
                     else:
                         for i in range(len(my_reports)-1, -1, -1):
                             report = my_reports[i]
-                            rep_title = f"Interview Session ({report['mode']})"
-                            st.markdown(f"""
-                            <div style='background: rgba(255,255,255,0.8); backdrop-filter: blur(5px); border: 1px solid rgba(255,255,255,0.5); border-radius: 12px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.02);'>
-                                <div><p style='color: #1d4ed8; font-family: Outfit, sans-serif; font-size: 1.2rem; font-weight: bold; margin:0;'>📊 {rep_title}</p><p style='color: #64748b; font-size: 0.85rem; margin-bottom: 15px;'>Date: {report.get('date', 'Unknown')} | Score: <span style='color:#10b981; font-weight:bold;'>{report['score']}/100</span></p></div>
-                            </div>
-                            """, unsafe_allow_html=True)
-                            report_text = f"AI INTERVIEW REPORT\nDate: {report.get('date')}\nMode: {report['mode']}\nFinal Score: {report['score']}/100"
-                            col_dl, col_del, _ = st.columns([1, 1, 2])
-                            with col_dl:
-                                st.download_button(label="⬇️ DOWNLOAD", data=report_text, file_name=f"Report_{i}.txt", mime="text/plain", key=f"dl_rep_{i}", use_container_width=True)
-                            with col_del:
-                                st.button("🗑️ DELETE", key=f"del_rep_{i}", use_container_width=True, on_click=delete_report, args=(i,))
-                            st.markdown("<hr style='border-color: rgba(37,99,235,0.1); margin: 15px 0;'>", unsafe_allow_html=True)
+                            rep_title = f"Interview Session ({report.get('mode', 'Solo')})"
+                            rep_date = report.get('date', 'Unknown')
+                            rep_score = report.get('score', 0)
+                            
+                            with st.expander(f"📊 {rep_title} | Date: {rep_date} | Score: {rep_score}/100"):
+                                
+                                # -- 1. GENERATE RICH TEXT FOR DOWNLOAD --
+                                report_text = f"====================================\n"
+                                report_text += f"   AI MOCK INTERVIEW REPORT\n"
+                                report_text += f"   Candidate: {user_name}\n"
+                                report_text += f"====================================\n"
+                                report_text += f"Date: {rep_date}\n"
+                                report_text += f"Mode: {report.get('mode', 'Solo')}\n"
+                                report_text += f"Final AI Score: {rep_score}/100\n\n"
+                                report_text += f"--- DETAILED QUESTION BREAKDOWN ---\n\n"
+                                
+                                fb_data = report.get("feedback_data", [])
+                                
+                                # -- 2. RENDER INLINE UI & APPEND TEXT --
+                                if not fb_data:
+                                    st.warning("Detailed breakdown not available for this legacy report.")
+                                    report_text += "Details not saved in legacy format.\n"
+                                else:
+                                    for idx, fb in enumerate(fb_data):
+                                        st.markdown(f"**Q{idx+1}: {fb.get('question', '')}**")
+                                        ans = fb.get('answer', '')
+                                        if ans == "[No Answer Provided - Skipped]":
+                                            st.markdown("*<span style='color:#ef4444; background:#fee2e2; padding:2px 6px; border-radius:4px;'>⚠️ SKIPPED</span>*", unsafe_allow_html=True)
+                                        else:
+                                            st.markdown(f"*\"{ans}\"*")
+                                        
+                                        try:
+                                            score_val = int(fb.get('score_out_of_10', 0))
+                                        except ValueError:
+                                            score_val = 0
+                                            
+                                        score_color = "#ef4444" if score_val <= 4 else "#f59e0b" if score_val <= 7 else "#10b981"
+                                        st.markdown(f"**Answer Score: <span style='color:{score_color};'>{score_val}/10</span>**", unsafe_allow_html=True)
+                                        
+                                        st.markdown("<span style='color:#10b981; font-weight:bold;'>💡 AI Feedback:</span>", unsafe_allow_html=True)
+                                        st.write(fb.get('feedback', ''))
+                                        if 'ideal_answer' in fb:
+                                            st.markdown("<span style='color:#3b82f6; font-weight:bold;'>✨ Ideal Example Answer:</span>", unsafe_allow_html=True)
+                                            st.write(fb['ideal_answer'])
+                                        st.divider()
+                                        
+                                        # Add to text file string
+                                        report_text += f"Q{idx+1}: {fb.get('question', '')}\n"
+                                        report_text += f"Your Answer: {ans}\n"
+                                        report_text += f"Score: {score_val}/10\n"
+                                        report_text += f"AI Feedback: {fb.get('feedback', '')}\n"
+                                        report_text += f"Ideal Answer: {fb.get('ideal_answer', 'N/A')}\n"
+                                        report_text += f"------------------------------------\n\n"
+                                
+                                # -- 3. BUTTONS (DOWNLOAD & DELETE) --
+                                col_dl, col_del = st.columns(2)
+                                with col_dl:
+                                    safe_date = rep_date.replace(":", "-").replace(" ", "_")
+                                    st.download_button(label="⬇️ DOWNLOAD TEXT REPORT", data=report_text, file_name=f"Interview_Report_{safe_date}.txt", mime="text/plain", key=f"dl_rep_{i}", use_container_width=True)
+                                with col_del:
+                                    st.button("🗑️ DELETE REPORT", key=f"del_rep_{i}", use_container_width=True, on_click=delete_report, args=(i,))
+                                
                 st.button("⬅ Back", type="secondary", key="back_reports", on_click=change_dash_view, args=("overview",))
                 st.markdown("</div>", unsafe_allow_html=True)
 
@@ -2509,6 +2568,9 @@ def main():
         st.balloons()
         st.markdown("<div class='fade-in'>", unsafe_allow_html=True)
         st.markdown("<h1 style='text-align:center; color:#2563eb; font-family:Outfit; margin-top:50px;'>Mission Debrief: Analytics Report</h1>", unsafe_allow_html=True)
+        
+        user_name = st.session_state.current_user if st.session_state.current_user else "Candidate"
+        st.markdown(f"<h3 style='text-align:center; color:#475569;'>Candidate: <span style='color:#0f172a;'>{user_name}</span></h3>", unsafe_allow_html=True)
         st.write("")
         
         if "feedback_data" not in st.session_state:
@@ -2516,15 +2578,23 @@ def main():
                 qa_history = st.session_state.get("interview_qa", [])
                 st.session_state.feedback_data = generate_feedback(qa_history)
                 
-                total_points = sum(int(item.get("score_out_of_10", 8)) for item in st.session_state.feedback_data)
+                total_points = 0
+                for item in st.session_state.feedback_data:
+                    try:
+                        total_points += int(item.get("score_out_of_10", 8))
+                    except ValueError:
+                        total_points += 8
+
                 max_points = len(st.session_state.feedback_data) * 10
                 final_score = int((total_points / max_points) * 100) if max_points > 0 else random.randint(82, 97)
                 st.session_state.current_score = final_score
                 
+                # --- THIS IS THE FIX: Saving feedback_data to the database permanently ---
                 report_data = {
                     "mode": st.session_state.interview_mode, 
                     "score": final_score,
-                    "date": datetime.now().strftime("%Y-%m-%d %H:%M")
+                    "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                    "feedback_data": st.session_state.feedback_data 
                 }
                 user_email = st.session_state.current_user_email
                 if user_email in st.session_state.users_db:
@@ -2547,21 +2617,35 @@ def main():
             
             for i, fb in enumerate(st.session_state.feedback_data):
                 question_text = fb.get('question', f"Question {i+1}")
-                with st.expander(f"Q{i+1}: {question_text}"):
+                with st.expander(f"Q{i+1}: {question_text}", expanded=True):
                     st.markdown("**Your Answer:**")
                     
                     if fb.get('answer') == "[No Answer Provided - Skipped]":
-                        st.markdown("*<span style='color:#ef4444;'>[Skipped] No answer was provided for this question.</span>*", unsafe_allow_html=True)
+                        st.markdown("*<span style='color:#ef4444; font-weight:bold; background:#fee2e2; padding:3px 8px; border-radius:5px;'>⚠️ [SKIPPED] No answer was provided for this question.</span>*", unsafe_allow_html=True)
                     else:
                         st.markdown(f"*\"{fb.get('answer')}\"*", unsafe_allow_html=True)
                     
                     st.markdown("---")
-                    answer_score = fb.get('score_out_of_10', 0)
-                    score_color = "#ef4444" if answer_score == 0 else "#10b981" if answer_score > 7 else "#f59e0b"
+                    
+                    try:
+                        answer_score = int(fb.get('score_out_of_10', 0))
+                    except ValueError:
+                        answer_score = 0
+                        
+                    score_color = "#ef4444" if answer_score <= 4 else "#f59e0b" if answer_score <= 7 else "#10b981"
                     
                     st.markdown(f"**Answer Score: <span style='color:{score_color};'>{answer_score}/10</span>**", unsafe_allow_html=True)
-                    st.markdown("<span style='color:#10b981; font-weight:bold;'>💡 AI Coach Feedback & Example Answer:</span>", unsafe_allow_html=True)
+                    
+                    cam = st.session_state.interview_qa[i].get('camera_data', {}) if i < len(st.session_state.interview_qa) else {}
+                    if cam:
+                        st.markdown(f"**Camera Analytics:** Eye Contact: {cam.get('eye_contact_score', 'N/A')}%, Body Language: {cam.get('body_language_score', 'N/A')}%")
+
+                    st.markdown("<span style='color:#10b981; font-weight:bold;'>💡 AI Coach Feedback:</span>", unsafe_allow_html=True)
                     st.write(fb.get('feedback', 'No feedback available.'))
+                    
+                    if 'ideal_answer' in fb:
+                        st.markdown("<span style='color:#3b82f6; font-weight:bold;'>✨ Ideal Example Answer:</span>", unsafe_allow_html=True)
+                        st.write(fb['ideal_answer'])
 
             st.markdown("<br>", unsafe_allow_html=True)
             c_btn, _ = st.columns([1, 3])
